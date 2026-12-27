@@ -1,0 +1,186 @@
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+#![targets("x86_64-linux")]
+#![total]
+
+//! Faithful Regime A restoring binary division reference kernels matching
+//! `cuda::fast_mod_div::__divmod_pow2` (`libcudacxx/include/cuda/__cmath/fast_modulo_division.h`).
+//! Every kernel is `#![total]`, `proved = True`, 0 axioms, 0 `unsafe`.
+
+ghost { from native.List use get_or };
+
+pub fn divmod_pow2_u8_base(power: u32, divisor: u8) -> (u8, u8)
+    requires { power < 16 × 0 < divisor }
+    ensures q { result.0 ≡ specs.pow2_quot 8 power divisor }
+    ensures r { result.1 ≡ specs.pow2_rem power divisor }
+{
+    let mut quotient: u8 = 0;
+    let mut remainder: u8 = 0;
+    let mut step: u32 = 0;
+    'div: while step <= power {
+        let carry_flag: bool = (remainder >> 7) != 0;
+        remainder = remainder.wrapping_shl(1);
+        if step == 0 {
+            remainder = remainder | 1;
+        }
+        let quotient_bit: bool = carry_flag || (remainder >= divisor);
+        quotient = quotient.wrapping_shl(1);
+        if quotient_bit {
+            quotient = quotient | 1;
+            remainder = remainder.wrapping_sub(divisor);
+        }
+        step += 1;
+    }
+    (quotient, remainder)
+}
+
+pub fn divmod_pow2_u16_base(power: u32, divisor: u16) -> (u16, u16)
+    requires { power < 32 × 0 < divisor }
+    ensures q { result.0 ≡ specs.pow2_quot 16 power divisor }
+    ensures r { result.1 ≡ specs.pow2_rem power divisor }
+{
+    let mut quotient: u16 = 0;
+    let mut remainder: u16 = 0;
+    let mut step: u32 = 0;
+    'div: while step <= power {
+        let carry_flag: bool = (remainder >> 15) != 0;
+        remainder = remainder.wrapping_shl(1);
+        if step == 0 {
+            remainder = remainder | 1;
+        }
+        let quotient_bit: bool = carry_flag || (remainder >= divisor);
+        quotient = quotient.wrapping_shl(1);
+        if quotient_bit {
+            quotient = quotient | 1;
+            remainder = remainder.wrapping_sub(divisor);
+        }
+        step += 1;
+    }
+    (quotient, remainder)
+}
+
+pub fn divmod_pow2_u32_base(power: u32, divisor: u32) -> (u32, u32)
+    requires { power < 64 × 0 < divisor }
+    ensures q { result.0 ≡ specs.pow2_quot 32 power divisor }
+    ensures r { result.1 ≡ specs.pow2_rem power divisor }
+{
+    let mut quotient: u32 = 0;
+    let mut remainder: u32 = 0;
+    let mut step: u32 = 0;
+    'div: while step <= power {
+        let carry_flag: bool = (remainder >> 31) != 0;
+        remainder = remainder.wrapping_shl(1);
+        if step == 0 {
+            remainder = remainder | 1;
+        }
+        let quotient_bit: bool = carry_flag || (remainder >= divisor);
+        quotient = quotient.wrapping_shl(1);
+        if quotient_bit {
+            quotient = quotient | 1;
+            remainder = remainder.wrapping_sub(divisor);
+        }
+        step += 1;
+    }
+    (quotient, remainder)
+}
+
+pub fn divmod_pow2_u64_base(power: u32, divisor: u64) -> (u64, u64)
+    requires { power < 128 × 0 < divisor }
+    ensures q { result.0 ≡ specs.pow2_quot 64 power divisor }
+    ensures r { result.1 ≡ specs.pow2_rem power divisor }
+{
+    let mut quotient: u64 = 0;
+    let mut remainder: u64 = 0;
+    let mut step: u32 = 0;
+    'div: while step <= power {
+        let carry_flag: bool = (remainder >> 63) != 0;
+        remainder = remainder.wrapping_shl(1);
+        if step == 0 {
+            remainder = remainder | 1;
+        }
+        let quotient_bit: bool = carry_flag || (remainder >= divisor);
+        quotient = quotient.wrapping_shl(1);
+        if quotient_bit {
+            quotient = quotient | 1;
+            remainder = remainder.wrapping_sub(divisor);
+        }
+        step += 1;
+    }
+    (quotient, remainder)
+}
+
+pub fn divmod_pow2_u32_batch_base(
+    powers: &[u32],
+    divisors: &[u32],
+    out_q: &mut [u32],
+    out_r: &mut [u32],
+    n: usize,
+)
+    requires {
+        n ≤ length powers.now
+        × n ≤ length divisors.now
+        × n ≤ length out_q.old
+        × n ≤ length out_r.old
+        × ((i : ℕ) → i < n → get_or powers.now i 0 < 64 × 0 < get_or divisors.now i 0)
+    }
+    ensures len_q { length out_q.new ≡ length out_q.old }
+    ensures len_r { length out_r.new ≡ length out_r.old }
+    ensures vals {
+        (i : ℕ) → i < n →
+            get_or out_q.new i 0 ≡ specs.pow2_quot 32 (get_or powers.now i 0) (get_or divisors.now i 0)
+            × get_or out_r.new i 0 ≡ specs.pow2_rem (get_or powers.now i 0) (get_or divisors.now i 0)
+    }
+{
+    let mut i: usize = 0;
+    'batch: while i < n {
+        let (q, r) = divmod_pow2_u32_base(powers[i], divisors[i]);
+        out_q[i] = q;
+        out_r[i] = r;
+        i += 1;
+    }
+}
+
+pub fn divmod_pow2_u64_batch_base(
+    powers: &[u32],
+    divisors: &[u64],
+    out_q: &mut [u64],
+    out_r: &mut [u64],
+    n: usize,
+)
+    requires {
+        n ≤ length powers.now
+        × n ≤ length divisors.now
+        × n ≤ length out_q.old
+        × n ≤ length out_r.old
+        × ((i : ℕ) → i < n → get_or powers.now i 0 < 128 × 0 < get_or divisors.now i 0)
+    }
+    ensures len_q { length out_q.new ≡ length out_q.old }
+    ensures len_r { length out_r.new ≡ length out_r.old }
+    ensures vals {
+        (i : ℕ) → i < n →
+            get_or out_q.new i 0 ≡ specs.pow2_quot 64 (get_or powers.now i 0) (get_or divisors.now i 0)
+            × get_or out_r.new i 0 ≡ specs.pow2_rem (get_or powers.now i 0) (get_or divisors.now i 0)
+    }
+{
+    let mut i: usize = 0;
+    'batch: while i < n {
+        let (q, r) = divmod_pow2_u64_base(powers[i], divisors[i]);
+        out_q[i] = q;
+        out_r[i] = r;
+        i += 1;
+    }
+}
+
+#[test]
+fn test_base_smoke() {
+    let (q8, r8) = divmod_pow2_u8_base(15, 129);
+    assert!(q8 == 254 && r8 == 2);
+
+    let (q16, r16) = divmod_pow2_u16_base(31, 32769);
+    assert!(q16 == 65534 && r16 == 2);
+
+    let (q32, r32) = divmod_pow2_u32_base(63, 2147483649);
+    assert!(q32 == 4294967294 && r32 == 2);
+
+    let (q64, r64) = divmod_pow2_u64_base(127, 9223372036854775809);
+    assert!(q64 == 18446744073709551614 && r64 == 2);
+}

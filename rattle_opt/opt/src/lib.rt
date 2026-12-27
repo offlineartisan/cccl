@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+#![targets("x86_64-linux")]
+#![total]
+
+//! Proved Regime A optimized double-width & modular mul-sub kernels matching
+//! our optimized `cuda::fast_mod_div::__divmod_pow2` implementation.
+//! Every kernel satisfies the exact same `pow2_quot`/`pow2_rem` contract as `cccl_base`.
+
+ghost { from native.List use get_or };
+
+#[inline(always)]
+pub fn divmod_pow2_u8_opt(power: u32, divisor: u8) -> (u8, u8)
+    requires { power < 16 × 0 < divisor }
+    ensures q { result.0 ≡ specs.pow2_quot 8 power divisor }
+    ensures r { result.1 ≡ specs.pow2_rem power divisor }
+{
+    let dividend: u32 = 1u32 << power;
+    let d: u32 = divisor as u32;
+    let q: u8 = ((dividend / d) % 256u32) as u8;
+    let r: u8 = (dividend % d) as u8;
+    (q, r)
+}
+
+#[inline(always)]
+pub fn divmod_pow2_u16_opt(power: u32, divisor: u16) -> (u16, u16)
+    requires { power < 32 × 0 < divisor }
+    ensures q { result.0 ≡ specs.pow2_quot 16 power divisor }
+    ensures r { result.1 ≡ specs.pow2_rem power divisor }
+{
+    let dividend: u32 = 1u32 << power;
+    let d: u32 = divisor as u32;
+    let q: u16 = ((dividend / d) % 65536u32) as u16;
+    let r: u16 = (dividend % d) as u16;
+    (q, r)
+}
+
+#[inline(always)]
+pub fn divmod_pow2_u32_opt(power: u32, divisor: u32) -> (u32, u32)
+    requires { power < 64 × 0 < divisor }
+    ensures q { result.0 ≡ specs.pow2_quot 32 power divisor }
+    ensures r { result.1 ≡ specs.pow2_rem power divisor }
+{
+    let dividend: u64 = 1u64 << power;
+    let d: u64 = divisor as u64;
+    let q: u32 = ((dividend / d) % 0x1_0000_0000u64) as u32;
+    let r: u32 = (dividend % d) as u32;
+    (q, r)
+}
+
+#[inline(always)]
+pub fn divmod_pow2_u64_opt(power: u32, divisor: u64) -> (u64, u64)
+    requires { power < 128 × 0 < divisor }
+    ensures q { result.0 ≡ specs.pow2_quot 64 power divisor }
+    ensures r { result.1 ≡ specs.pow2_rem power divisor }
+{
+    let dividend: u128 = 1u128 << power;
+    let d: u128 = divisor as u128;
+    let q: u64 = ((dividend / d) % 0x1_0000_0000_0000_0000u128) as u64;
+    let lo: u64 = (dividend % 0x1_0000_0000_0000_0000u128) as u64;
+    let r: u64 = lo.wrapping_sub(q.wrapping_mul(divisor));
+    (q, r)
+}
+
+pub fn divmod_pow2_u32_batch_opt(
+    powers: &[u32],
+    divisors: &[u32],
+    out_q: &mut [u32],
+    out_r: &mut [u32],
+    n: usize,
+)
+    requires {
+        n ≤ length powers.now
+        × n ≤ length divisors.now
+        × n ≤ length out_q.old
+        × n ≤ length out_r.old
+        × ((i : ℕ) → i < n → get_or powers.now i 0 < 64 × 0 < get_or divisors.now i 0)
+    }
+    ensures len_q { length out_q.new ≡ length out_q.old }
+    ensures len_r { length out_r.new ≡ length out_r.old }
+    ensures vals {
+        (i : ℕ) → i < n →
+            get_or out_q.new i 0 ≡ specs.pow2_quot 32 (get_or powers.now i 0) (get_or divisors.now i 0)
+            × get_or out_r.new i 0 ≡ specs.pow2_rem (get_or powers.now i 0) (get_or divisors.now i 0)
+    }
+{
+    let mut i: usize = 0;
+    'batch: while i < n {
+        let (q, r) = divmod_pow2_u32_opt(powers[i], divisors[i]);
+        out_q[i] = q;
+        out_r[i] = r;
+        i += 1;
+    }
+}
+
+pub fn divmod_pow2_u64_batch_opt(
+    powers: &[u32],
+    divisors: &[u64],
+    out_q: &mut [u64],
+    out_r: &mut [u64],
+    n: usize,
+)
+    requires {
+        n ≤ length powers.now
+        × n ≤ length divisors.now
+        × n ≤ length out_q.old
+        × n ≤ length out_r.old
+        × ((i : ℕ) → i < n → get_or powers.now i 0 < 128 × 0 < get_or divisors.now i 0)
+    }
+    ensures len_q { length out_q.new ≡ length out_q.old }
+    ensures len_r { length out_r.new ≡ length out_r.old }
+    ensures vals {
+        (i : ℕ) → i < n →
+            get_or out_q.new i 0 ≡ specs.pow2_quot 64 (get_or powers.now i 0) (get_or divisors.now i 0)
+            × get_or out_r.new i 0 ≡ specs.pow2_rem (get_or powers.now i 0) (get_or divisors.now i 0)
+    }
+{
+    let mut i: usize = 0;
+    'batch: while i < n {
+        let (q, r) = divmod_pow2_u64_opt(powers[i], divisors[i]);
+        out_q[i] = q;
+        out_r[i] = r;
+        i += 1;
+    }
+}
+
+#[test]
+fn test_opt_matches_base() {
+    assert!(divmod_pow2_u8_opt(0, 1) == cccl_base::divmod_pow2_u8_base(0, 1));
+    assert!(divmod_pow2_u8_opt(7, 1) == cccl_base::divmod_pow2_u8_base(7, 1));
+    assert!(divmod_pow2_u8_opt(8, 3) == cccl_base::divmod_pow2_u8_base(8, 3));
+    assert!(divmod_pow2_u8_opt(15, 129) == cccl_base::divmod_pow2_u8_base(15, 129));
+    assert!(divmod_pow2_u8_opt(15, 255) == cccl_base::divmod_pow2_u8_base(15, 255));
+
+    assert!(divmod_pow2_u16_opt(0, 1) == cccl_base::divmod_pow2_u16_base(0, 1));
+    assert!(divmod_pow2_u16_opt(15, 1) == cccl_base::divmod_pow2_u16_base(15, 1));
+    assert!(divmod_pow2_u16_opt(17, 3) == cccl_base::divmod_pow2_u16_base(17, 3));
+    assert!(divmod_pow2_u16_opt(31, 32769) == cccl_base::divmod_pow2_u16_base(31, 32769));
+    assert!(divmod_pow2_u16_opt(31, 65535) == cccl_base::divmod_pow2_u16_base(31, 65535));
+
+    assert!(divmod_pow2_u32_opt(0, 1) == cccl_base::divmod_pow2_u32_base(0, 1));
+    assert!(divmod_pow2_u32_opt(31, 1) == cccl_base::divmod_pow2_u32_base(31, 1));
+    assert!(divmod_pow2_u32_opt(33, 3) == cccl_base::divmod_pow2_u32_base(33, 3));
+    assert!(divmod_pow2_u32_opt(62, 2147483647) == cccl_base::divmod_pow2_u32_base(62, 2147483647));
+    assert!(divmod_pow2_u32_opt(63, 2147483649) == cccl_base::divmod_pow2_u32_base(63, 2147483649));
+    assert!(divmod_pow2_u32_opt(63, 4294967295) == cccl_base::divmod_pow2_u32_base(63, 4294967295));
+
+    assert!(divmod_pow2_u64_opt(0, 1) == cccl_base::divmod_pow2_u64_base(0, 1));
+    assert!(divmod_pow2_u64_opt(63, 1) == cccl_base::divmod_pow2_u64_base(63, 1));
+    assert!(divmod_pow2_u64_opt(65, 3) == cccl_base::divmod_pow2_u64_base(65, 3));
+    assert!(divmod_pow2_u64_opt(126, 9223372036854775807) == cccl_base::divmod_pow2_u64_base(126, 9223372036854775807));
+    assert!(divmod_pow2_u64_opt(127, 9223372036854775809) == cccl_base::divmod_pow2_u64_base(127, 9223372036854775809));
+    assert!(divmod_pow2_u64_opt(127, 18446744073709551615) == cccl_base::divmod_pow2_u64_base(127, 18446744073709551615));
+}

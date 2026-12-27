@@ -1,0 +1,41 @@
+-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.cccl_bridge.crate.given use
+    cccl_divmod_pow2_u32_batch_base-given, cccl_divmod_pow2_u32_batch_opt-given,
+    cccl_divmod_pow2_u64_batch_base-given, cccl_divmod_pow2_u64_batch_opt-given
+from native.List use get_or
+
+abbrev pub cccl_divmod_pow2_u32_batch_base {𝓁} : cccl_divmod_pow2_u32_batch_base-given {𝓁, _}
+cccl_divmod_pow2_u32_batch_base = record {
+  check = λ now.
+    now.i ≤ now.n
+    × ((k : ℕ) → k < now.i → get_or now.powers.now k 0 < 64 × 0 < get_or now.divisors.now k 0);
+  check-measure = λ now. now.n - now.i;
+}
+
+abbrev pub cccl_divmod_pow2_u32_batch_opt {𝓁} : cccl_divmod_pow2_u32_batch_opt-given {𝓁, _}
+cccl_divmod_pow2_u32_batch_opt = record {
+  check = λ now.
+    now.i ≤ now.n
+    × ((k : ℕ) → k < now.i → get_or now.powers.now k 0 < 64 × 0 < get_or now.divisors.now k 0);
+  check-measure = λ now. now.n - now.i;
+}
+
+abbrev pub cccl_divmod_pow2_u64_batch_base {𝓁} : cccl_divmod_pow2_u64_batch_base-given {𝓁, _}
+cccl_divmod_pow2_u64_batch_base = record {
+  check = λ now.
+    now.i ≤ now.n
+    × ((k : ℕ) → k < now.i → get_or now.powers.now k 0 < 128 × 0 < get_or now.divisors.now k 0);
+  check-measure = λ now. now.n - now.i;
+}
+
+abbrev pub cccl_divmod_pow2_u64_batch_opt {𝓁} : cccl_divmod_pow2_u64_batch_opt-given {𝓁, _}
+cccl_divmod_pow2_u64_batch_opt = record {
+  check = λ now.
+    now.i ≤ now.n
+    × ((k : ℕ) → k < now.i → get_or now.powers.now k 0 < 128 × 0 < get_or now.divisors.now k 0);
+  check-measure = λ now. now.n - now.i;
+}

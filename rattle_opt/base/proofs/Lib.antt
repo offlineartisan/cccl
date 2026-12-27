@@ -1,0 +1,548 @@
+-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.cccl_base.crate.needs use
+    divmod_pow2_u16_base-div-preserved-goal, divmod_pow2_u32_base-div-preserved-goal,
+    divmod_pow2_u32_batch_base-batch-preserved-goal,
+    divmod_pow2_u32_batch_base-divmod_pow2_u32_base-q-requires-goal,
+    divmod_pow2_u64_base-div-preserved-goal,
+    divmod_pow2_u64_batch_base-batch-preserved-goal,
+    divmod_pow2_u64_batch_base-divmod_pow2_u64_base-q-requires-goal,
+    divmod_pow2_u8_base-div-preserved-goal
+from Rattle.cccl_base.specs use pow2_prefix, pow2_quot, pow2_rem
+from Rattle.core.specs.Lemmas.Auto use auto, with_elements, with_lists, with_powers
+from RattleGenerated.Prelude use bit_or
+from native.Bits use bit_or-zero, bit_or_step
+from native.List use elements, get_or, length, length-set, lengths
+from native.Nat use
+    add-mod_right, div-add-mod', div-eq_of_lt-le, mod-eq_of_lt, mul-add-mod_self_right, pow-suc
+from std.Bool use Bool, cond, false, true
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- 1. Bitwise OR with 1 on an even number adds 1.
+pub bit_or_even_one : (a : ℕ) → a % 2 ≡ 0 → bit_or a 1 ≡ a + 1
+bit_or_even_one a hev =
+    let s = bit_or_step a 1 in
+    let z = bit_or-zero (a / 2) in
+    grind only (s, z, hev)
+
+-- 2. Prefix recurrence: pow2_prefix (step + 1) = 2 * pow2_prefix step + (step == 0 ? 1 : 0).
+pub pow2_prefix_step_zero : pow2_prefix (0 + 1) ≡ 2 * pow2_prefix 0 + 1
+pow2_prefix_step_zero = refl
+
+pub pow2_prefix_step_pos : (s : ℕ) → 0 < s → pow2_prefix (s + 1) ≡ 2 * pow2_prefix s
+pow2_prefix_step_pos zero h = absurd (omega only (h))
+pow2_prefix_step_pos (suc k) _ =
+    let e1 : suc k + 1 ≡ suc (suc k) = omega in
+    let p1 : pow2_prefix (suc k + 1) ≡ 2 ^ suc k = ap pow2_prefix e1 in
+    let p2 : 2 ^ suc k ≡ 2 ^ k * 2 = pow-suc 2 k in
+    grind only (p1, p2)
+
+-- 3. Restoring binary division step equations for quotient and remainder.
+pub div_step_lt :
+    (P d b : ℕ) → 0 < d → 2 * (P % d) + b < d
+    → (2 * P + b) / d ≡ 2 * (P / d)
+div_step_lt P d b hd hlt =
+    let eqP : P / d * d + P % d ≡ P = div-add-mod' P d in
+    let lo : (2 * (P / d)) * d ≤ 2 * P + b = omega only (eqP) in
+    let hi : 2 * P + b < (2 * (P / d) + 1) * d = omega only (eqP, hlt) in
+    div-eq_of_lt-le d lo hi
+
+pub mod_step_lt :
+    (P d b : ℕ) → 0 < d → 2 * (P % d) + b < d
+    → (2 * P + b) % d ≡ 2 * (P % d) + b
+mod_step_lt P d b hd hlt =
+    let eqP : P / d * d + P % d ≡ P = div-add-mod' P d in
+    let eq1 : 2 * P + b ≡ (2 * (P / d)) * d + (2 * (P % d) + b) = omega only (eqP) in
+    let h1 : ((2 * (P / d)) * d + (2 * (P % d) + b)) % d ≡ (2 * (P % d) + b) % d =
+        mul-add-mod_self_right (2 * (P / d)) d (2 * (P % d) + b) in
+    let h2 : (2 * (P % d) + b) % d ≡ 2 * (P % d) + b = mod-eq_of_lt hlt in
+    ap (λ x. x % d) eq1 ∙ h1 ∙ h2
+
+pub div_step_ge :
+    (P d b : ℕ) → 0 < d → d ≤ 2 * (P % d) + b → 2 * (P % d) + b < 2 * d
+    → (2 * P + b) / d ≡ 2 * (P / d) + 1
+div_step_ge P d b hd hge hlt =
+    let eqP : P / d * d + P % d ≡ P = div-add-mod' P d in
+    let lo : (2 * (P / d) + 1) * d ≤ 2 * P + b = omega only (eqP, hge) in
+    let hi : 2 * P + b < (2 * (P / d) + 1 + 1) * d = omega only (eqP, hlt) in
+    div-eq_of_lt-le d lo hi
+
+pub mod_step_ge :
+    (P d b : ℕ) → 0 < d → d ≤ 2 * (P % d) + b → 2 * (P % d) + b < 2 * d
+    → (2 * P + b) % d ≡ 2 * (P % d) + b - d
+mod_step_ge P d b hd hge hlt =
+    let eqP : P / d * d + P % d ≡ P = div-add-mod' P d in
+    let eq1 : 2 * P + b ≡ (2 * (P / d) + 1) * d + (2 * (P % d) + b - d) = omega only (eqP, hge) in
+    let h1 : ((2 * (P / d) + 1) * d + (2 * (P % d) + b - d)) % d ≡ (2 * (P % d) + b - d) % d =
+        mul-add-mod_self_right (2 * (P / d) + 1) d (2 * (P % d) + b - d) in
+    let h2 : (2 * (P % d) + b - d) % d ≡ 2 * (P % d) + b - d = mod-eq_of_lt (omega only (hge, hlt)) in
+    ap (λ x. x % d) eq1 ∙ h1 ∙ h2
+
+-- 4. Modular doubling congruence and shifted-quotient helper.
+pub shl1_even : (x half : ℕ) → 0 < half → ((x * 2) % (2 * half)) % 2 ≡ 0
+shl1_even x half hh =
+    let eq : (x * 2) / (2 * half) * (2 * half) + (x * 2) % (2 * half) ≡ x * 2 =
+        div-add-mod' (x * 2) (2 * half) in
+    omega only (eq, hh)
+
+pub shl1_quot_zero :
+    (q half : ℕ) → 0 < half
+    → ((q % (2 * half)) * 2) % (2 * half) ≡ (2 * q) % (2 * half)
+shl1_quot_zero q half hh =
+    let M : ℕ = 2 * half in
+    let eqq : q / M * M + q % M ≡ q = div-add-mod' q M in
+    let eq1 : 2 * q ≡ (2 * (q / M)) * M + (q % M * 2) = omega only (eqq) in
+    sym (ap (λ z. z % M) eq1 ∙ mul-add-mod_self_right (2 * (q / M)) M (q % M * 2))
+
+pub shl1_quot_one :
+    (q half : ℕ) → 0 < half
+    → bit_or (((q % (2 * half)) * 2) % (2 * half)) 1 ≡ (2 * q + 1) % (2 * half)
+shl1_quot_one q half hh =
+    let M : ℕ = 2 * half in
+    let ev : ((q % M * 2) % M) % 2 ≡ 0 = shl1_even (q % M) half hh in
+    let bo : bit_or ((q % M * 2) % M) 1 ≡ (q % M * 2) % M + 1 = bit_or_even_one ((q % M * 2) % M) ev in
+    let lt1 : (q % M * 2) % M + 1 < M = omega only (ev, hh) in
+    let eqq : q / M * M + q % M ≡ q = div-add-mod' q M in
+    let eq2 : (q % M * 2) / M * M + (q % M * 2) % M ≡ q % M * 2 = div-add-mod' (q % M * 2) M in
+    let eq3 : 2 * q + 1 ≡ (2 * (q / M) + (q % M * 2) / M) * M + ((q % M * 2) % M + 1) =
+        omega only (eqq, eq2) in
+    let hm : (2 * q + 1) % M ≡ ((q % M * 2) % M + 1) % M =
+        ap (λ z. z % M) eq3 ∙ mul-add-mod_self_right (2 * (q / M) + (q % M * 2) / M) M ((q % M * 2) % M + 1) in
+    bo ∙ sym (hm ∙ mod-eq_of_lt lt1)
+
+-- 5. Master restoring-step lemmas parameterized by half = 2^(N-1) (M = 2 * half).
+pub restoring_step_carry :
+    (half P P' d b r1 : ℕ)
+    → 0 < half → 0 < d → d < 2 * half → b ≤ 1
+    → P' ≡ 2 * P + b
+    → P % d < d → half ≤ P % d
+    → r1 ≡ (P % d * 2) % (2 * half) + b
+    → (bit_or (((P / d % (2 * half)) * 2) % (2 * half)) 1 ≡ (P' / d) % (2 * half))
+      × ((r1 + 2 * half - d) % (2 * half) ≡ P' % d)
+      × ((r1 + 2 * half - d) % (2 * half) < d)
+restoring_step_carry half P P' d b r1 hh hd hdM hb eqP' hrd hcarry eqr1 =
+    let M : ℕ = 2 * half in
+    let hval_ge : d ≤ 2 * (P % d) + b = omega only (hdM, hcarry) in
+    let hval_lt : 2 * (P % d) + b < 2 * d = omega only (hrd, hb) in
+    let hq : (2 * P + b) / d ≡ 2 * (P / d) + 1 = div_step_ge P d b hd hval_ge hval_lt in
+    let hr : (2 * P + b) % d ≡ 2 * (P % d) + b - d = mod_step_ge P d b hd hval_ge hval_lt in
+    let hshl : (P % d * 2) % M ≡ P % d * 2 - M =
+        let lo : 1 * M ≤ P % d * 2 = omega only (hcarry) in
+        let hi : P % d * 2 - M < M = omega only (hrd, hdM) in
+        let eq : P % d * 2 ≡ 1 * M + (P % d * 2 - M) = omega only (lo) in
+        ap (λ z. z % M) eq ∙ mul-add-mod_self_right 1 M (P % d * 2 - M) ∙ mod-eq_of_lt hi in
+    let hsub_eq : r1 + M - d ≡ 2 * (P % d) + b - d = omega only (eqr1, hshl, hcarry, hdM) in
+    let hsub_lt : r1 + M - d < d = omega only (hsub_eq, hval_lt) in
+    let hsub_mod : (r1 + M - d) % M ≡ 2 * (P % d) + b - d =
+        mod-eq_of_lt (omega only (hsub_lt, hdM)) ∙ hsub_eq in
+    let q_goal : bit_or (((P / d % M) * 2) % M) 1 ≡ (P' / d) % M =
+        shl1_quot_one (P / d) half hh ∙ sym (ap (λ z. (z / d) % M) eqP' ∙ ap (λ z. z % M) hq) in
+    let r_goal : (r1 + M - d) % M ≡ P' % d =
+        hsub_mod ∙ sym (ap (λ z. z % d) eqP' ∙ hr) in
+    let r_lt : (r1 + M - d) % M < d = omega only (hsub_mod, hval_lt) in
+    (q_goal, r_goal, r_lt)
+
+pub restoring_step_nocarry_ge :
+    (half P P' d b r1 : ℕ)
+    → 0 < half → 0 < d → d < 2 * half → b ≤ 1
+    → P' ≡ 2 * P + b
+    → P % d < d → P % d < half
+    → r1 ≡ (P % d * 2) % (2 * half) + b
+    → d ≤ r1
+    → (bit_or (((P / d % (2 * half)) * 2) % (2 * half)) 1 ≡ (P' / d) % (2 * half))
+      × ((r1 + 2 * half - d) % (2 * half) ≡ P' % d)
+      × ((r1 + 2 * half - d) % (2 * half) < d)
+restoring_step_nocarry_ge half P P' d b r1 hh hd hdM hb eqP' hrd hnc eqr1 hge =
+    let M : ℕ = 2 * half in
+    let hshl : (P % d * 2) % M ≡ P % d * 2 = mod-eq_of_lt (omega only (hnc)) in
+    let hr1_val : r1 ≡ 2 * (P % d) + b = omega only (eqr1, hshl) in
+    let hval_ge : d ≤ 2 * (P % d) + b = omega only (hr1_val, hge) in
+    let hval_lt : 2 * (P % d) + b < 2 * d = omega only (hrd, hb) in
+    let hq : (2 * P + b) / d ≡ 2 * (P / d) + 1 = div_step_ge P d b hd hval_ge hval_lt in
+    let hr : (2 * P + b) % d ≡ 2 * (P % d) + b - d = mod_step_ge P d b hd hval_ge hval_lt in
+    let hsub_eq : r1 + M - d ≡ (2 * (P % d) + b - d) + M = omega only (hr1_val, hval_ge) in
+    let hsub_mod : (r1 + M - d) % M ≡ 2 * (P % d) + b - d =
+        ap (λ z. z % M) hsub_eq
+        ∙ add-mod_right (2 * (P % d) + b - d) M
+        ∙ mod-eq_of_lt (omega only (hval_lt, hdM)) in
+    let q_goal : bit_or (((P / d % M) * 2) % M) 1 ≡ (P' / d) % M =
+        shl1_quot_one (P / d) half hh ∙ sym (ap (λ z. (z / d) % M) eqP' ∙ ap (λ z. z % M) hq) in
+    let r_goal : (r1 + M - d) % M ≡ P' % d =
+        hsub_mod ∙ sym (ap (λ z. z % d) eqP' ∙ hr) in
+    let r_lt : (r1 + M - d) % M < d = omega only (hsub_mod, hval_lt) in
+    (q_goal, r_goal, r_lt)
+
+pub restoring_step_nocarry_lt :
+    (half P P' d b r1 : ℕ)
+    → 0 < half → 0 < d → d < 2 * half → b ≤ 1
+    → P' ≡ 2 * P + b
+    → P % d < d → P % d < half
+    → r1 ≡ (P % d * 2) % (2 * half) + b
+    → r1 < d
+    → ((((P / d % (2 * half)) * 2) % (2 * half)) ≡ (P' / d) % (2 * half))
+      × (r1 ≡ P' % d)
+      × (r1 < d)
+restoring_step_nocarry_lt half P P' d b r1 hh hd hdM hb eqP' hrd hnc eqr1 hlt =
+    let M : ℕ = 2 * half in
+    let hshl : (P % d * 2) % M ≡ P % d * 2 = mod-eq_of_lt (omega only (hnc)) in
+    let hr1_val : r1 ≡ 2 * (P % d) + b = omega only (eqr1, hshl) in
+    let hval_lt : 2 * (P % d) + b < d = omega only (hr1_val, hlt) in
+    let hq : (2 * P + b) / d ≡ 2 * (P / d) = div_step_lt P d b hd hval_lt in
+    let hr : (2 * P + b) % d ≡ 2 * (P % d) + b = mod_step_lt P d b hd hval_lt in
+    let q_goal : ((P / d % M) * 2) % M ≡ (P' / d) % M =
+        shl1_quot_zero (P / d) half hh ∙ sym (ap (λ z. (z / d) % M) eqP' ∙ ap (λ z. z % M) hq) in
+    let r_goal : r1 ≡ P' % d =
+        hr1_val ∙ sym (ap (λ z. z % d) eqP' ∙ hr) in
+    (q_goal, r_goal, hlt)
+
+pub ruleset default_tactic =
+    (auto, with_elements, with_lists, with_powers, elements, lengths, length-set,
+     bit_or_even_one, pow2_prefix_step_zero, pow2_prefix_step_pos)
+
+pub divmod_pow2_u8_base-div-preserved {𝓁} : divmod_pow2_u8_base-div-preserved-goal {𝓁}
+divmod_pow2_u8_base-div-preserved known =
+    let P : ℕ = pow2_prefix known.div.step in
+    let P' : ℕ = pow2_prefix known.step.result in
+    let d : ℕ = known.args.divisor in
+    let hd : 0 < d = known.requires.1 in
+    let hdM : d < 256 = known.ranges.divisor in
+    let hq_inv : known.div.quotient ≡ (P / d) % 256 = known.div.invariant.1 in
+    let hr_inv : known.div.remainder ≡ P % d = known.div.invariant.2 in
+    let hrd : P % d < d = grind only (hr_inv, known.div.invariant.3) in
+    let hshl_r : known.wrapping_shl-remainder.result ≡ (P % d * 2) % 256 =
+        grind only (hr_inv, known.wrapping_shl-remainder.ensures.value) in
+    let hshl_q : known.wrapping_shl-quotient.result ≡ ((P / d % 256) * 2) % 256 =
+        grind only (hq_inv, known.wrapping_shl-quotient.ensures.value) in
+    let step_pair : (b : ℕ) × (b ≤ 1) × (P' ≡ 2 * P + b) × (known.if-step-eq0.remainder ≡ (P % d * 2) % 256 + b) =
+        elim known.if-step-eq0.branch [
+          inl w ↦
+            let hs0 : known.div.step ≡ 0 = w.if-step-eq0.is in
+            let hev : known.wrapping_shl-remainder.result % 2 ≡ 0 =
+                let e = shl1_even (P % d) 128 omega in
+                grind only (e, hshl_r) in
+            let hbo : bit_or known.wrapping_shl-remainder.result 1 ≡ known.wrapping_shl-remainder.result + 1 =
+                bit_or_even_one known.wrapping_shl-remainder.result hev in
+            (1, omega,
+             grind only (hs0, known.step.is, pow2_prefix_step_zero),
+             grind only (w.remainder-is, w.remainder.is, hbo, hshl_r))
+        | inr w ↦
+            let hpos : 0 < known.div.step = omega only (w.if-step-eq0.is) in
+            let hp : pow2_prefix (known.div.step + 1) ≡ 2 * pow2_prefix known.div.step =
+                pow2_prefix_step_pos known.div.step hpos in
+            (0, omega,
+             grind only (known.step.is, hp),
+             grind only (w.remainder-is, hshl_r))
+        ] in
+    let b = step_pair.0 in
+    let hb = step_pair.1 in
+    let eqP' = step_pair.2 in
+    let eqr1 = step_pair.3 in
+    let core :
+        (known.if-quotient_bit.quotient ≡ (P' / d) % 256)
+        × (known.if-quotient_bit.remainder ≡ P' % d)
+        × (known.if-quotient_bit.remainder < d) =
+        elim known.after-if-carry_flag.branch [
+          inl wa ↦
+            elim known.if-quotient_bit.branch [
+              inl wq ↦
+                elim wa.after-if-carry_flag-2.branch [
+                  inl wc ↦
+                    let hcarry : 128 ≤ P % d = grind only (wc.if-carry_flag.is, known.carry_flag.is, hr_inv) in
+                    let res = restoring_step_carry 128 P P' d b known.if-step-eq0.remainder omega hd hdM hb eqP' hrd hcarry eqr1 in
+                    (grind only (wq.quotient-is, wq.quotient.is, hshl_q, res.0),
+                     grind only (wq.remainder-is, wq.wrapping_sub-remainder.ensures.value, res.1),
+                     grind only (wq.remainder-is, wq.wrapping_sub-remainder.ensures.value, res.2))
+                | inr wc ↦
+                    let hnc : P % d < 128 = grind only (wc.if-carry_flag.is, known.carry_flag.is, hr_inv) in
+                    let hge : d ≤ known.if-step-eq0.remainder = wc.if-remainder-divisor.is in
+                    let res = restoring_step_nocarry_ge 128 P P' d b known.if-step-eq0.remainder omega hd hdM hb eqP' hrd hnc eqr1 hge in
+                    (grind only (wq.quotient-is, wq.quotient.is, hshl_q, res.0),
+                     grind only (wq.remainder-is, wq.wrapping_sub-remainder.ensures.value, res.1),
+                     grind only (wq.remainder-is, wq.wrapping_sub-remainder.ensures.value, res.2))
+                ]
+            | inr wq ↦ absurd (grind only (wa.quotient_bit-is, wq.if-quotient_bit.is))
+            ]
+        | inr wa ↦
+            elim known.if-quotient_bit.branch [
+              inl wq ↦ absurd (grind only (wa.quotient_bit-is, wq.if-quotient_bit.is))
+            | inr wq ↦
+                let hnc : P % d < 128 = grind only (wa.if-carry_flag.is, known.carry_flag.is, hr_inv) in
+                let hlt : known.if-step-eq0.remainder < d = wa.if-remainder-divisor.is in
+                let res = restoring_step_nocarry_lt 128 P P' d b known.if-step-eq0.remainder omega hd hdM hb eqP' hrd hnc eqr1 hlt in
+                (grind only (wq.quotient-is, hshl_q, res.0),
+                 grind only (wq.remainder-is, res.1),
+                 grind only (wq.remainder-is, res.2))
+            ]
+        ] in
+    (omega, core.0, core.1, core.2)
+
+pub divmod_pow2_u16_base-div-preserved {𝓁} : divmod_pow2_u16_base-div-preserved-goal {𝓁}
+divmod_pow2_u16_base-div-preserved known =
+    let P : ℕ = pow2_prefix known.div.step in
+    let P' : ℕ = pow2_prefix known.step.result in
+    let d : ℕ = known.args.divisor in
+    let hd : 0 < d = known.requires.1 in
+    let hdM : d < 65536 = known.ranges.divisor in
+    let hq_inv : known.div.quotient ≡ (P / d) % 65536 = known.div.invariant.1 in
+    let hr_inv : known.div.remainder ≡ P % d = known.div.invariant.2 in
+    let hrd : P % d < d = grind only (hr_inv, known.div.invariant.3) in
+    let hshl_r : known.wrapping_shl-remainder.result ≡ (P % d * 2) % 65536 =
+        grind only (hr_inv, known.wrapping_shl-remainder.ensures.value) in
+    let hshl_q : known.wrapping_shl-quotient.result ≡ ((P / d % 65536) * 2) % 65536 =
+        grind only (hq_inv, known.wrapping_shl-quotient.ensures.value) in
+    let step_pair : (b : ℕ) × (b ≤ 1) × (P' ≡ 2 * P + b) × (known.if-step-eq0.remainder ≡ (P % d * 2) % 65536 + b) =
+        elim known.if-step-eq0.branch [
+          inl w ↦
+            let hs0 : known.div.step ≡ 0 = w.if-step-eq0.is in
+            let hev : known.wrapping_shl-remainder.result % 2 ≡ 0 =
+                let e = shl1_even (P % d) 32768 omega in
+                grind only (e, hshl_r) in
+            let hbo : bit_or known.wrapping_shl-remainder.result 1 ≡ known.wrapping_shl-remainder.result + 1 =
+                bit_or_even_one known.wrapping_shl-remainder.result hev in
+            (1, omega,
+             grind only (hs0, known.step.is, pow2_prefix_step_zero),
+             grind only (w.remainder-is, w.remainder.is, hbo, hshl_r))
+        | inr w ↦
+            let hpos : 0 < known.div.step = omega only (w.if-step-eq0.is) in
+            let hp : pow2_prefix (known.div.step + 1) ≡ 2 * pow2_prefix known.div.step =
+                pow2_prefix_step_pos known.div.step hpos in
+            (0, omega,
+             grind only (known.step.is, hp),
+             grind only (w.remainder-is, hshl_r))
+        ] in
+    let b = step_pair.0 in
+    let hb = step_pair.1 in
+    let eqP' = step_pair.2 in
+    let eqr1 = step_pair.3 in
+    let core :
+        (known.if-quotient_bit.quotient ≡ (P' / d) % 65536)
+        × (known.if-quotient_bit.remainder ≡ P' % d)
+        × (known.if-quotient_bit.remainder < d) =
+        elim known.after-if-carry_flag.branch [
+          inl wa ↦
+            elim known.if-quotient_bit.branch [
+              inl wq ↦
+                elim wa.after-if-carry_flag-2.branch [
+                  inl wc ↦
+                    let hcarry : 32768 ≤ P % d = grind only (wc.if-carry_flag.is, known.carry_flag.is, hr_inv) in
+                    let res = restoring_step_carry 32768 P P' d b known.if-step-eq0.remainder omega hd hdM hb eqP' hrd hcarry eqr1 in
+                    (grind only (wq.quotient-is, wq.quotient.is, hshl_q, res.0),
+                     grind only (wq.remainder-is, wq.wrapping_sub-remainder.ensures.value, res.1),
+                     grind only (wq.remainder-is, wq.wrapping_sub-remainder.ensures.value, res.2))
+                | inr wc ↦
+                    let hnc : P % d < 32768 = grind only (wc.if-carry_flag.is, known.carry_flag.is, hr_inv) in
+                    let hge : d ≤ known.if-step-eq0.remainder = wc.if-remainder-divisor.is in
+                    let res = restoring_step_nocarry_ge 32768 P P' d b known.if-step-eq0.remainder omega hd hdM hb eqP' hrd hnc eqr1 hge in
+                    (grind only (wq.quotient-is, wq.quotient.is, hshl_q, res.0),
+                     grind only (wq.remainder-is, wq.wrapping_sub-remainder.ensures.value, res.1),
+                     grind only (wq.remainder-is, wq.wrapping_sub-remainder.ensures.value, res.2))
+                ]
+            | inr wq ↦ absurd (grind only (wa.quotient_bit-is, wq.if-quotient_bit.is))
+            ]
+        | inr wa ↦
+            elim known.if-quotient_bit.branch [
+              inl wq ↦ absurd (grind only (wa.quotient_bit-is, wq.if-quotient_bit.is))
+            | inr wq ↦
+                let hnc : P % d < 32768 = grind only (wa.if-carry_flag.is, known.carry_flag.is, hr_inv) in
+                let hlt : known.if-step-eq0.remainder < d = wa.if-remainder-divisor.is in
+                let res = restoring_step_nocarry_lt 32768 P P' d b known.if-step-eq0.remainder omega hd hdM hb eqP' hrd hnc eqr1 hlt in
+                (grind only (wq.quotient-is, hshl_q, res.0),
+                 grind only (wq.remainder-is, res.1),
+                 grind only (wq.remainder-is, res.2))
+            ]
+        ] in
+    (omega, core.0, core.1, core.2)
+
+pub divmod_pow2_u32_base-div-preserved {𝓁} : divmod_pow2_u32_base-div-preserved-goal {𝓁}
+divmod_pow2_u32_base-div-preserved known =
+    let P : ℕ = pow2_prefix known.div.step in
+    let P' : ℕ = pow2_prefix known.step.result in
+    let d : ℕ = known.args.divisor in
+    let hd : 0 < d = known.requires.1 in
+    let hdM : d < 4294967296 = known.ranges.divisor in
+    let hq_inv : known.div.quotient ≡ (P / d) % 4294967296 = known.div.invariant.1 in
+    let hr_inv : known.div.remainder ≡ P % d = known.div.invariant.2 in
+    let hrd : P % d < d = grind only (hr_inv, known.div.invariant.3) in
+    let hshl_r : known.wrapping_shl-remainder.result ≡ (P % d * 2) % 4294967296 =
+        grind only (hr_inv, known.wrapping_shl-remainder.ensures.value) in
+    let hshl_q : known.wrapping_shl-quotient.result ≡ ((P / d % 4294967296) * 2) % 4294967296 =
+        grind only (hq_inv, known.wrapping_shl-quotient.ensures.value) in
+    let step_pair : (b : ℕ) × (b ≤ 1) × (P' ≡ 2 * P + b) × (known.if-step-eq0.remainder ≡ (P % d * 2) % 4294967296 + b) =
+        elim known.if-step-eq0.branch [
+          inl w ↦
+            let hs0 : known.div.step ≡ 0 = w.if-step-eq0.is in
+            let hev : known.wrapping_shl-remainder.result % 2 ≡ 0 =
+                let e = shl1_even (P % d) 2147483648 omega in
+                grind only (e, hshl_r) in
+            let hbo : bit_or known.wrapping_shl-remainder.result 1 ≡ known.wrapping_shl-remainder.result + 1 =
+                bit_or_even_one known.wrapping_shl-remainder.result hev in
+            (1, omega,
+             grind only (hs0, known.step.is, pow2_prefix_step_zero),
+             grind only (w.remainder-is, w.remainder.is, hbo, hshl_r))
+        | inr w ↦
+            let hpos : 0 < known.div.step = omega only (w.if-step-eq0.is) in
+            let hp : pow2_prefix (known.div.step + 1) ≡ 2 * pow2_prefix known.div.step =
+                pow2_prefix_step_pos known.div.step hpos in
+            (0, omega,
+             grind only (known.step.is, hp),
+             grind only (w.remainder-is, hshl_r))
+        ] in
+    let b = step_pair.0 in
+    let hb = step_pair.1 in
+    let eqP' = step_pair.2 in
+    let eqr1 = step_pair.3 in
+    let core :
+        (known.if-quotient_bit.quotient ≡ (P' / d) % 4294967296)
+        × (known.if-quotient_bit.remainder ≡ P' % d)
+        × (known.if-quotient_bit.remainder < d) =
+        elim known.after-if-carry_flag.branch [
+          inl wa ↦
+            elim known.if-quotient_bit.branch [
+              inl wq ↦
+                elim wa.after-if-carry_flag-2.branch [
+                  inl wc ↦
+                    let hcarry : 2147483648 ≤ P % d = grind only (wc.if-carry_flag.is, known.carry_flag.is, hr_inv) in
+                    let res = restoring_step_carry 2147483648 P P' d b known.if-step-eq0.remainder omega hd hdM hb eqP' hrd hcarry eqr1 in
+                    (grind only (wq.quotient-is, wq.quotient.is, hshl_q, res.0),
+                     grind only (wq.remainder-is, wq.wrapping_sub-remainder.ensures.value, res.1),
+                     grind only (wq.remainder-is, wq.wrapping_sub-remainder.ensures.value, res.2))
+                | inr wc ↦
+                    let hnc : P % d < 2147483648 = grind only (wc.if-carry_flag.is, known.carry_flag.is, hr_inv) in
+                    let hge : d ≤ known.if-step-eq0.remainder = wc.if-remainder-divisor.is in
+                    let res = restoring_step_nocarry_ge 2147483648 P P' d b known.if-step-eq0.remainder omega hd hdM hb eqP' hrd hnc eqr1 hge in
+                    (grind only (wq.quotient-is, wq.quotient.is, hshl_q, res.0),
+                     grind only (wq.remainder-is, wq.wrapping_sub-remainder.ensures.value, res.1),
+                     grind only (wq.remainder-is, wq.wrapping_sub-remainder.ensures.value, res.2))
+                ]
+            | inr wq ↦ absurd (grind only (wa.quotient_bit-is, wq.if-quotient_bit.is))
+            ]
+        | inr wa ↦
+            elim known.if-quotient_bit.branch [
+              inl wq ↦ absurd (grind only (wa.quotient_bit-is, wq.if-quotient_bit.is))
+            | inr wq ↦
+                let hnc : P % d < 2147483648 = grind only (wa.if-carry_flag.is, known.carry_flag.is, hr_inv) in
+                let hlt : known.if-step-eq0.remainder < d = wa.if-remainder-divisor.is in
+                let res = restoring_step_nocarry_lt 2147483648 P P' d b known.if-step-eq0.remainder omega hd hdM hb eqP' hrd hnc eqr1 hlt in
+                (grind only (wq.quotient-is, hshl_q, res.0),
+                 grind only (wq.remainder-is, res.1),
+                 grind only (wq.remainder-is, res.2))
+            ]
+        ] in
+    (omega, core.0, core.1, core.2)
+
+pub divmod_pow2_u64_base-div-preserved {𝓁} : divmod_pow2_u64_base-div-preserved-goal {𝓁}
+divmod_pow2_u64_base-div-preserved known =
+    let P : ℕ = pow2_prefix known.div.step in
+    let P' : ℕ = pow2_prefix known.step.result in
+    let d : ℕ = known.args.divisor in
+    let hd : 0 < d = known.requires.1 in
+    let hdM : d < 18446744073709551616 = known.ranges.divisor in
+    let hq_inv : known.div.quotient ≡ (P / d) % 18446744073709551616 = known.div.invariant.1 in
+    let hr_inv : known.div.remainder ≡ P % d = known.div.invariant.2 in
+    let hrd : P % d < d = grind only (hr_inv, known.div.invariant.3) in
+    let hshl_r : known.wrapping_shl-remainder.result ≡ (P % d * 2) % 18446744073709551616 =
+        grind only (hr_inv, known.wrapping_shl-remainder.ensures.value) in
+    let hshl_q : known.wrapping_shl-quotient.result ≡ ((P / d % 18446744073709551616) * 2) % 18446744073709551616 =
+        grind only (hq_inv, known.wrapping_shl-quotient.ensures.value) in
+    let step_pair : (b : ℕ) × (b ≤ 1) × (P' ≡ 2 * P + b) × (known.if-step-eq0.remainder ≡ (P % d * 2) % 18446744073709551616 + b) =
+        elim known.if-step-eq0.branch [
+          inl w ↦
+            let hs0 : known.div.step ≡ 0 = w.if-step-eq0.is in
+            let hev : known.wrapping_shl-remainder.result % 2 ≡ 0 =
+                let e = shl1_even (P % d) 9223372036854775808 omega in
+                grind only (e, hshl_r) in
+            let hbo : bit_or known.wrapping_shl-remainder.result 1 ≡ known.wrapping_shl-remainder.result + 1 =
+                bit_or_even_one known.wrapping_shl-remainder.result hev in
+            (1, omega,
+             grind only (hs0, known.step.is, pow2_prefix_step_zero),
+             grind only (w.remainder-is, w.remainder.is, hbo, hshl_r))
+        | inr w ↦
+            let hpos : 0 < known.div.step = omega only (w.if-step-eq0.is) in
+            let hp : pow2_prefix (known.div.step + 1) ≡ 2 * pow2_prefix known.div.step =
+                pow2_prefix_step_pos known.div.step hpos in
+            (0, omega,
+             grind only (known.step.is, hp),
+             grind only (w.remainder-is, hshl_r))
+        ] in
+    let b = step_pair.0 in
+    let hb = step_pair.1 in
+    let eqP' = step_pair.2 in
+    let eqr1 = step_pair.3 in
+    let core :
+        (known.if-quotient_bit.quotient ≡ (P' / d) % 18446744073709551616)
+        × (known.if-quotient_bit.remainder ≡ P' % d)
+        × (known.if-quotient_bit.remainder < d) =
+        elim known.after-if-carry_flag.branch [
+          inl wa ↦
+            elim known.if-quotient_bit.branch [
+              inl wq ↦
+                elim wa.after-if-carry_flag-2.branch [
+                  inl wc ↦
+                    let hcarry : 9223372036854775808 ≤ P % d = grind only (wc.if-carry_flag.is, known.carry_flag.is, hr_inv) in
+                    let res = restoring_step_carry 9223372036854775808 P P' d b known.if-step-eq0.remainder omega hd hdM hb eqP' hrd hcarry eqr1 in
+                    (grind only (wq.quotient-is, wq.quotient.is, hshl_q, res.0),
+                     grind only (wq.remainder-is, wq.wrapping_sub-remainder.ensures.value, res.1),
+                     grind only (wq.remainder-is, wq.wrapping_sub-remainder.ensures.value, res.2))
+                | inr wc ↦
+                    let hnc : P % d < 9223372036854775808 = grind only (wc.if-carry_flag.is, known.carry_flag.is, hr_inv) in
+                    let hge : d ≤ known.if-step-eq0.remainder = wc.if-remainder-divisor.is in
+                    let res = restoring_step_nocarry_ge 9223372036854775808 P P' d b known.if-step-eq0.remainder omega hd hdM hb eqP' hrd hnc eqr1 hge in
+                    (grind only (wq.quotient-is, wq.quotient.is, hshl_q, res.0),
+                     grind only (wq.remainder-is, wq.wrapping_sub-remainder.ensures.value, res.1),
+                     grind only (wq.remainder-is, wq.wrapping_sub-remainder.ensures.value, res.2))
+                ]
+            | inr wq ↦ absurd (grind only (wa.quotient_bit-is, wq.if-quotient_bit.is))
+            ]
+        | inr wa ↦
+            elim known.if-quotient_bit.branch [
+              inl wq ↦ absurd (grind only (wa.quotient_bit-is, wq.if-quotient_bit.is))
+            | inr wq ↦
+                let hnc : P % d < 9223372036854775808 = grind only (wa.if-carry_flag.is, known.carry_flag.is, hr_inv) in
+                let hlt : known.if-step-eq0.remainder < d = wa.if-remainder-divisor.is in
+                let res = restoring_step_nocarry_lt 9223372036854775808 P P' d b known.if-step-eq0.remainder omega hd hdM hb eqP' hrd hnc eqr1 hlt in
+                (grind only (wq.quotient-is, hshl_q, res.0),
+                 grind only (wq.remainder-is, res.1),
+                 grind only (wq.remainder-is, res.2))
+            ]
+        ] in
+    (omega, core.0, core.1, core.2)
+
+pub divmod_pow2_u32_batch_base-divmod_pow2_u32_base-q-requires {𝓁} :
+    divmod_pow2_u32_batch_base-divmod_pow2_u32_base-q-requires-goal {𝓁}
+divmod_pow2_u32_batch_base-divmod_pow2_u32_base-q-requires known =
+    let h = known.requires.4 known.batch.i known.batch-test.is in
+    (grind (elements, with_elements, h.0), grind (elements, with_elements, h.1))
+
+pub divmod_pow2_u64_batch_base-divmod_pow2_u64_base-q-requires {𝓁} :
+    divmod_pow2_u64_batch_base-divmod_pow2_u64_base-q-requires-goal {𝓁}
+divmod_pow2_u64_batch_base-divmod_pow2_u64_base-q-requires known =
+    let h = known.requires.4 known.batch.i known.batch-test.is in
+    (grind (elements, with_elements, h.0), grind (elements, with_elements, h.1))
+
+pub divmod_pow2_u32_batch_base-batch-preserved {𝓁} : divmod_pow2_u32_batch_base-batch-preserved-goal {𝓁}
+divmod_pow2_u32_batch_base-batch-preserved known =
+    (omega,
+     grind (length-set),
+     grind (length-set),
+     λ k lt.
+       let cases : (k < known.batch.i) ⊎ (k ≡ known.batch.i) = omega in
+       elim cases [
+         inl prev ↦ grind (elements, with_elements, known.batch.invariant.3 k prev)
+       | inr eq ↦ grind (elements, with_elements, eq)
+       ])
+
+pub divmod_pow2_u64_batch_base-batch-preserved {𝓁} : divmod_pow2_u64_batch_base-batch-preserved-goal {𝓁}
+divmod_pow2_u64_batch_base-batch-preserved known =
+    (omega,
+     grind (length-set),
+     grind (length-set),
+     λ k lt.
+       let cases : (k < known.batch.i) ⊎ (k ≡ known.batch.i) = omega in
+       elim cases [
+         inl prev ↦ grind (elements, with_elements, known.batch.invariant.3 k prev)
+       | inr eq ↦ grind (elements, with_elements, eq)
+       ])

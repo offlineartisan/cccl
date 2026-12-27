@@ -1,0 +1,34 @@
+-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.cccl_opt.crate.given use
+    divmod_pow2_u32_batch_opt-given, divmod_pow2_u64_batch_opt-given
+from Rattle.cccl_opt.specs use pow2_quot, pow2_rem
+from native.List use get_or, length
+from std.Path use ◌≡◌
+
+abbrev pub divmod_pow2_u32_batch_opt {𝓁} : divmod_pow2_u32_batch_opt-given {𝓁, _}
+divmod_pow2_u32_batch_opt = record {
+  batch = λ now.
+    now.i ≤ now.n
+    × length now.out_q.old ≡ length now.args.out_q.old
+    × length now.out_r.old ≡ length now.args.out_r.old
+    × ((k : ℕ) → k < now.i →
+        get_or now.out_q.old k 0 ≡ pow2_quot 32 (get_or now.powers.now k 0) (get_or now.divisors.now k 0)
+        × get_or now.out_r.old k 0 ≡ pow2_rem (get_or now.powers.now k 0) (get_or now.divisors.now k 0));
+  batch-measure = λ now. now.n - now.i;
+}
+
+abbrev pub divmod_pow2_u64_batch_opt {𝓁} : divmod_pow2_u64_batch_opt-given {𝓁, _}
+divmod_pow2_u64_batch_opt = record {
+  batch = λ now.
+    now.i ≤ now.n
+    × length now.out_q.old ≡ length now.args.out_q.old
+    × length now.out_r.old ≡ length now.args.out_r.old
+    × ((k : ℕ) → k < now.i →
+        get_or now.out_q.old k 0 ≡ pow2_quot 64 (get_or now.powers.now k 0) (get_or now.divisors.now k 0)
+        × get_or now.out_r.old k 0 ≡ pow2_rem (get_or now.powers.now k 0) (get_or now.divisors.now k 0));
+  batch-measure = λ now. now.n - now.i;
+}

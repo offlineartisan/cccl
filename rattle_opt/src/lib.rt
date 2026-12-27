@@ -1,0 +1,179 @@
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+#![targets("x86_64-linux")]
+#![total]
+
+//! C ABI bridge exporting paired `*_base` and `*_opt` proved Rattle kernels for
+//! `cuda::fast_mod_div::__divmod_pow2` parity and benchmarking.
+
+use cccl_base::{
+    divmod_pow2_u16_base, divmod_pow2_u32_base, divmod_pow2_u32_batch_base, divmod_pow2_u64_base,
+    divmod_pow2_u64_batch_base, divmod_pow2_u8_base,
+};
+use cccl_opt::{
+    divmod_pow2_u16_opt, divmod_pow2_u32_batch_opt, divmod_pow2_u32_opt, divmod_pow2_u64_batch_opt,
+    divmod_pow2_u64_opt, divmod_pow2_u8_opt,
+};
+
+#[unsafe(no_mangle)]
+pub extern "C" fn cccl_divmod_pow2_u8_base(power: u32, divisor: u8, out: &mut [u8]) {
+    if power >= 16 || divisor == 0 || out.len() < 2 {
+        return;
+    }
+    let (q, r) = divmod_pow2_u8_base(power, divisor);
+    out[0] = q;
+    out[1] = r;
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn cccl_divmod_pow2_u8_opt(power: u32, divisor: u8, out: &mut [u8]) {
+    if power >= 16 || divisor == 0 || out.len() < 2 {
+        return;
+    }
+    let (q, r) = divmod_pow2_u8_opt(power, divisor);
+    out[0] = q;
+    out[1] = r;
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn cccl_divmod_pow2_u16_base(power: u32, divisor: u16, out: &mut [u16]) {
+    if power >= 32 || divisor == 0 || out.len() < 2 {
+        return;
+    }
+    let (q, r) = divmod_pow2_u16_base(power, divisor);
+    out[0] = q;
+    out[1] = r;
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn cccl_divmod_pow2_u16_opt(power: u32, divisor: u16, out: &mut [u16]) {
+    if power >= 32 || divisor == 0 || out.len() < 2 {
+        return;
+    }
+    let (q, r) = divmod_pow2_u16_opt(power, divisor);
+    out[0] = q;
+    out[1] = r;
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn cccl_divmod_pow2_u32_base(power: u32, divisor: u32, out: &mut [u32]) {
+    if power >= 64 || divisor == 0 || out.len() < 2 {
+        return;
+    }
+    let (q, r) = divmod_pow2_u32_base(power, divisor);
+    out[0] = q;
+    out[1] = r;
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn cccl_divmod_pow2_u32_opt(power: u32, divisor: u32, out: &mut [u32]) {
+    if power >= 64 || divisor == 0 || out.len() < 2 {
+        return;
+    }
+    let (q, r) = divmod_pow2_u32_opt(power, divisor);
+    out[0] = q;
+    out[1] = r;
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn cccl_divmod_pow2_u64_base(power: u32, divisor: u64, out: &mut [u64]) {
+    if power >= 128 || divisor == 0 || out.len() < 2 {
+        return;
+    }
+    let (q, r) = divmod_pow2_u64_base(power, divisor);
+    out[0] = q;
+    out[1] = r;
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn cccl_divmod_pow2_u64_opt(power: u32, divisor: u64, out: &mut [u64]) {
+    if power >= 128 || divisor == 0 || out.len() < 2 {
+        return;
+    }
+    let (q, r) = divmod_pow2_u64_opt(power, divisor);
+    out[0] = q;
+    out[1] = r;
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn cccl_divmod_pow2_u32_batch_base(
+    powers: &[u32],
+    divisors: &[u32],
+    out_q: &mut [u32],
+    out_r: &mut [u32],
+    n: usize,
+) {
+    if n > powers.len() || n > divisors.len() || n > out_q.len() || n > out_r.len() {
+        return;
+    }
+    let mut i: usize = 0;
+    'check: while i < n {
+        if powers[i] >= 64 || divisors[i] == 0 {
+            return;
+        }
+        i += 1;
+    }
+    divmod_pow2_u32_batch_base(powers, divisors, out_q, out_r, n);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn cccl_divmod_pow2_u32_batch_opt(
+    powers: &[u32],
+    divisors: &[u32],
+    out_q: &mut [u32],
+    out_r: &mut [u32],
+    n: usize,
+) {
+    if n > powers.len() || n > divisors.len() || n > out_q.len() || n > out_r.len() {
+        return;
+    }
+    let mut i: usize = 0;
+    'check: while i < n {
+        if powers[i] >= 64 || divisors[i] == 0 {
+            return;
+        }
+        i += 1;
+    }
+    divmod_pow2_u32_batch_opt(powers, divisors, out_q, out_r, n);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn cccl_divmod_pow2_u64_batch_base(
+    powers: &[u32],
+    divisors: &[u64],
+    out_q: &mut [u64],
+    out_r: &mut [u64],
+    n: usize,
+) {
+    if n > powers.len() || n > divisors.len() || n > out_q.len() || n > out_r.len() {
+        return;
+    }
+    let mut i: usize = 0;
+    'check: while i < n {
+        if powers[i] >= 128 || divisors[i] == 0 {
+            return;
+        }
+        i += 1;
+    }
+    divmod_pow2_u64_batch_base(powers, divisors, out_q, out_r, n);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn cccl_divmod_pow2_u64_batch_opt(
+    powers: &[u32],
+    divisors: &[u64],
+    out_q: &mut [u64],
+    out_r: &mut [u64],
+    n: usize,
+) {
+    if n > powers.len() || n > divisors.len() || n > out_q.len() || n > out_r.len() {
+        return;
+    }
+    let mut i: usize = 0;
+    'check: while i < n {
+        if powers[i] >= 128 || divisors[i] == 0 {
+            return;
+        }
+        i += 1;
+    }
+    divmod_pow2_u64_batch_opt(powers, divisors, out_q, out_r, n);
+}

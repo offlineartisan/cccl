@@ -1,0 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+-- Re-exports exact Regime A `pow2_quot` and `pow2_rem` specifications from `cccl_base`.
+
+pub from Rattle.cccl_base.specs use pow2_quot, pow2_rem

@@ -1,0 +1,56 @@
+-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌<◌
+from Rattle.cccl_bridge.crate.needs use
+    cccl_divmod_pow2_u32_batch_base-check-preserved-goal,
+    cccl_divmod_pow2_u32_batch_opt-check-preserved-goal,
+    cccl_divmod_pow2_u64_batch_base-check-preserved-goal,
+    cccl_divmod_pow2_u64_batch_opt-check-preserved-goal
+from Rattle.core.specs.Lemmas.Auto use auto, with_elements, with_lists
+from native.List use elements, lengths
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ◌≡◌
+
+pub ruleset default_tactic = (auto, with_elements, with_lists, elements, lengths)
+
+pub cccl_divmod_pow2_u32_batch_base-check-preserved {𝓁} : cccl_divmod_pow2_u32_batch_base-check-preserved-goal {𝓁}
+cccl_divmod_pow2_u32_batch_base-check-preserved known =
+    (omega,
+     λ k lt.
+       let cases : (k < known.check.i) ⊎ (k ≡ known.check.i) = omega in
+       elim cases [
+         inl prev ↦ known.check.invariant.1 k prev
+       | inr eq ↦ grind (elements, with_elements, eq)
+       ])
+
+pub cccl_divmod_pow2_u32_batch_opt-check-preserved {𝓁} : cccl_divmod_pow2_u32_batch_opt-check-preserved-goal {𝓁}
+cccl_divmod_pow2_u32_batch_opt-check-preserved known =
+    (omega,
+     λ k lt.
+       let cases : (k < known.check.i) ⊎ (k ≡ known.check.i) = omega in
+       elim cases [
+         inl prev ↦ known.check.invariant.1 k prev
+       | inr eq ↦ grind (elements, with_elements, eq)
+       ])
+
+pub cccl_divmod_pow2_u64_batch_base-check-preserved {𝓁} : cccl_divmod_pow2_u64_batch_base-check-preserved-goal {𝓁}
+cccl_divmod_pow2_u64_batch_base-check-preserved known =
+    (omega,
+     λ k lt.
+       let cases : (k < known.check.i) ⊎ (k ≡ known.check.i) = omega in
+       elim cases [
+         inl prev ↦ known.check.invariant.1 k prev
+       | inr eq ↦ grind (elements, with_elements, eq)
+       ])
+
+pub cccl_divmod_pow2_u64_batch_opt-check-preserved {𝓁} : cccl_divmod_pow2_u64_batch_opt-check-preserved-goal {𝓁}
+cccl_divmod_pow2_u64_batch_opt-check-preserved known =
+    (omega,
+     λ k lt.
+       let cases : (k < known.check.i) ⊎ (k ≡ known.check.i) = omega in
+       elim cases [
+         inl prev ↦ known.check.invariant.1 k prev
+       | inr eq ↦ grind (elements, with_elements, eq)
+       ])

@@ -1,0 +1,21 @@
+-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+-- Regime A exact integer specification for `cuda::fast_mod_div::__divmod_pow2`:
+--   quotient  = (2^power / divisor) mod 2^width
+--   remainder = 2^power mod divisor
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌/◌, ◌^◌
+
+-- Exact (width-truncated) quotient of 2^power divided by divisor.
+abbrev pub pow2_quot : ℕ → ℕ → ℕ → ℕ
+pow2_quot width power divisor = (2 ^ power / divisor) % (2 ^ width)
+
+-- Exact remainder of 2^power divided by divisor.
+abbrev pub pow2_rem : ℕ → ℕ → ℕ
+pow2_rem power divisor = 2 ^ power % divisor
+
+-- Prefix value shifted in after `k` iterations of restoring binary division of `2^power`:
+--   k = 0  -> 0
+--   k = s+1 -> 2^s  (so after power + 1 iterations, prefix = 2^power).
+abbrev pub pow2_prefix : ℕ → ℕ
+pow2_prefix zero = 0
+pow2_prefix (suc k) = 2 ^ k

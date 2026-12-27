@@ -1,0 +1,105 @@
+-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.cccl_opt.crate.needs use
+    divmod_pow2_u32_batch_opt-batch-preserved-goal,
+    divmod_pow2_u32_batch_opt-divmod_pow2_u32_opt-q-requires-goal,
+    divmod_pow2_u64_batch_opt-batch-preserved-goal,
+    divmod_pow2_u64_batch_opt-divmod_pow2_u64_opt-q-requires-goal
+from Rattle.cccl_opt.specs use pow2_quot, pow2_rem
+from Rattle.core.specs.Lemmas.Auto use auto, with_elements, with_lists, with_powers
+from native.Bits use two-pow-lt-two-pow
+from native.List use elements, get_or, length, length-set, lengths
+from native.Nat use
+    add-mod_right, add-mul, div-add-mod', mod-eq-sub-mod, mod-eq_of_lt, mod-lt,
+    mul-add-mod_self_right, mul_right_comm
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, sym, ◌∙◌, ◌≡◌
+
+-- 1 * 2^k mod 2^w = 2^k whenever k < w.
+pub shift_one_exact : (k w : ℕ) → k < w → (1 * 2 ^ k) % (2 ^ w) ≡ 2 ^ k
+shift_one_exact k w hlt =
+    let h1 : 2 ^ k < 2 ^ w = two-pow-lt-two-pow k w hlt in
+    let h2 : 1 * 2 ^ k ≡ 2 ^ k = omega in
+    ap (λ x. x % (2 ^ w)) h2 ∙ mod-eq_of_lt h1
+
+-- Modular multiply-subtract remainder identity:
+-- For any modulus M > 0, dividend D, and divisor d with 0 < d < M:
+--   ((D mod M) + M - (((D / d) mod M) * d) mod M) mod M = D mod d.
+-- Used to prove 64-bit `lo.wrapping_sub(q.wrapping_mul(divisor))` recovers exact `2^power % divisor`
+-- without a second 128-bit division.
+pub mulsub_rem_exact :
+    (M D d : ℕ) → 0 < d → d < M → 0 < M
+    → (D % M + M - ((D / d) % M * d) % M) % M ≡ D % d
+mulsub_rem_exact M D d hd hdM hM =
+    let q : ℕ = D / d in
+    let r : ℕ = D % d in
+    let p : ℕ = (q % M * d) % M in
+    let hr : r < d = mod-lt D hd in
+    let hp : p < M = mod-lt (q % M * d) hM in
+    let eqD : q * d + r ≡ D = div-add-mod' D d in
+    let eqQ : q / M * M + q % M ≡ q = div-add-mod' q M in
+    let eqP : (q % M * d) / M * M + p ≡ q % M * d = div-add-mod' (q % M * d) M in
+    let e1 : q * d ≡ (q / M * M + q % M) * d = ap (λ x. x * d) (sym eqQ) in
+    let e2 : (q / M * M + q % M) * d ≡ q / M * M * d + q % M * d = add-mul (q / M * M) (q % M) d in
+    let e3 : q / M * M * d ≡ q / M * d * M = mul_right_comm (q / M) M d in
+    let e4 : (q / M * d + (q % M * d) / M) * M ≡ q / M * d * M + (q % M * d) / M * M =
+        add-mul (q / M * d) ((q % M * d) / M) M in
+    let decomp : D ≡ (q / M * d + (q % M * d) / M) * M + (p + r) = omega only (eqD, eqP, e1, e2, e3, e4) in
+    let hmodD : D % M ≡ (p + r) % M =
+        ap (λ x. x % M) decomp ∙ mul-add-mod_self_right (q / M * d + (q % M * d) / M) M (p + r) in
+    let cases : (p + r < M) ⊎ (M ≤ p + r) = omega in
+    elim cases [
+      inl hlt ↦
+        let hDm : D % M ≡ p + r = hmodD ∙ mod-eq_of_lt hlt in
+        let eqSub : D % M + M - p ≡ r + M = omega only (hDm) in
+        ap (λ x. x % M) eqSub ∙ add-mod_right r M ∙ mod-eq_of_lt (omega only (hr, hdM))
+    | inr hge ↦
+        let hsublt : p + r - M < M = omega only (hp, hr, hdM, hge) in
+        let hDm : D % M ≡ p + r - M =
+            hmodD ∙ mod-eq-sub-mod hge ∙ mod-eq_of_lt hsublt in
+        let eqSub : D % M + M - p ≡ r = omega only (hDm, hge) in
+        ap (λ x. x % M) eqSub ∙ mod-eq_of_lt (omega only (hr, hdM))
+    ]
+
+pub ruleset default_tactic =
+    (auto, with_elements, with_lists, with_powers, elements, lengths, length-set,
+     shift_one_exact, mulsub_rem_exact)
+
+pub divmod_pow2_u32_batch_opt-divmod_pow2_u32_opt-q-requires {𝓁} :
+    divmod_pow2_u32_batch_opt-divmod_pow2_u32_opt-q-requires-goal {𝓁}
+divmod_pow2_u32_batch_opt-divmod_pow2_u32_opt-q-requires known =
+    let h = known.requires.4 known.batch.i known.batch-test.is in
+    (grind (elements, with_elements, h.0), grind (elements, with_elements, h.1))
+
+pub divmod_pow2_u64_batch_opt-divmod_pow2_u64_opt-q-requires {𝓁} :
+    divmod_pow2_u64_batch_opt-divmod_pow2_u64_opt-q-requires-goal {𝓁}
+divmod_pow2_u64_batch_opt-divmod_pow2_u64_opt-q-requires known =
+    let h = known.requires.4 known.batch.i known.batch-test.is in
+    (grind (elements, with_elements, h.0), grind (elements, with_elements, h.1))
+
+pub divmod_pow2_u32_batch_opt-batch-preserved {𝓁} : divmod_pow2_u32_batch_opt-batch-preserved-goal {𝓁}
+divmod_pow2_u32_batch_opt-batch-preserved known =
+    (omega,
+     grind (length-set),
+     grind (length-set),
+     λ k lt.
+       let cases : (k < known.batch.i) ⊎ (k ≡ known.batch.i) = omega in
+       elim cases [
+         inl prev ↦ grind (elements, with_elements, known.batch.invariant.3 k prev)
+       | inr eq ↦ grind (elements, with_elements, eq)
+       ])
+
+pub divmod_pow2_u64_batch_opt-batch-preserved {𝓁} : divmod_pow2_u64_batch_opt-batch-preserved-goal {𝓁}
+divmod_pow2_u64_batch_opt-batch-preserved known =
+    (omega,
+     grind (length-set),
+     grind (length-set),
+     λ k lt.
+       let cases : (k < known.batch.i) ⊎ (k ≡ known.batch.i) = omega in
+       elim cases [
+         inl prev ↦ grind (elements, with_elements, known.batch.invariant.3 k prev)
+       | inr eq ↦ grind (elements, with_elements, eq)
+       ])
